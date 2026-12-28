@@ -6,6 +6,9 @@ on:
 jobs:
   download-and-upload:
     runs-on: ubuntu-latest
+    env:
+      IA_ACCESS_KEY_ID: ${{ secrets.IA_ACCESS_KEY_ID }}
+      IA_SECRET_ACCESS_KEY: ${{ secrets.IA_SECRET_ACCESS_KEY }}
 
     steps:
       - name: Download metadata zip and extract it
