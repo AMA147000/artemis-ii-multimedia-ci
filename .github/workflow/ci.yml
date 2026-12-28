@@ -1,0 +1,39 @@
+name: Download Media and Upload it to the Internet Archive
+
+on:
+  workflow_dispatch:
+
+jobs:
+  spin-up-runner:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download metadata zip and extract it
+        run: |
+          wget https://codeberg.org/AMA147000/artemis-ii-multimedia/releases/download/latest/metadata.zip
+          unzip metadata.zip -d metadata
+
+      - name: Download the media-download.sh script
+        run: |
+          wget https://codeberg.org/AMA147000/artemis-ii-multimedia/raw/branch/main/download-media.sh
+          chmod +x download-media.sh
+
+      - name: Download the ia cli
+        run: |
+          wget https://archive.org/download/ia-pex/ia
+          chmod +x ia
+
+      - name: The main download and upload loop
+        run: |
+          for dir in metadata/*; do
+            dir="${dir%/}"
+            name="${dir##*/}"
+
+            ./download-media.sh "$dir"
+
+            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --no-derive
+
+            rm -rf "$dir"
+          done
+
+          ./ia tasks artemis-ii-multimedia --cmd=derive.php
