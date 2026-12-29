@@ -14,7 +14,7 @@ jobs:
       - name: Download metadata zip and extract it
         run: |
           wget https://codeberg.org/AMA147000/artemis-ii-multimedia/releases/download/latest/metadata.zip
-          unzip metadata.zip -d metadata
+          unzip metadata.zip -d out
 
       - name: Download the media-download.sh script
         run: |
@@ -28,13 +28,36 @@ jobs:
 
       - name: The main download and upload loop
         run: |
-          for dir in metadata/*; do
+          for dir in out/*; do
             dir="${dir%/}"
             name="${dir##*/}"
 
             ./download-media.sh "$dir"
 
-            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --checksum --verify --no-derive
+            wget -nv -O metadata.json https://archive.org/metadata/artemis-ii-multimedia/files
+            unset checksums
+            declare -A checksums
+
+            while IFS=$'\t' read -r file checksum; do
+                checksums["$file"]="$checksum"
+            done < <(jq -r '.result[] | select(.source == "original" and .sha1) | "\(.name)\t\(.sha1)"' metadata.json)
+
+            for file in "$dir"/*; do
+              relative_file="$name/${file##*/}"
+
+              sha1=$(sha1sum "$file" | awk '{print $1}')
+              checksum="${checksums["$relative_file"]:-}"
+              if [ "$checksum" = "" ]; then
+                continue
+              elif [ "$checksum" = "$sha1" ]; then
+                echo "verified, skipping: $relative_file"
+                rm -f "$file"
+              else
+                echo "$relative_file is corrupt on remote, will reupload"
+              fi
+            done
+
+            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --verify --no-derive
 
             rm -rf "$dir"
           done
