@@ -34,30 +34,39 @@ jobs:
 
             ./download-media.sh "$dir"
 
-            wget -nv -O metadata.json https://archive.org/metadata/artemis-ii-multimedia/files
-            unset checksums
-            declare -A checksums
+            for attempt in {1..5}; do
+              wget -nv -O metadata.json https://archive.org/metadata/artemis-ii-multimedia/files
+              unset checksums
+              declare -A checksums
 
-            while IFS=$'\t' read -r file checksum; do
-                checksums["$file"]="$checksum"
-            done < <(jq -r '.result[] | select(.source == "original" and .sha1) | "\(.name)\t\(.sha1)"' metadata.json)
+              while IFS=$'\t' read -r file checksum; do
+                  checksums["$file"]="$checksum"
+              done < <(jq -r '.result[] | select(.source == "original" and .sha1) | "\(.name)\t\(.sha1)"' metadata.json)
 
-            for file in "$dir"/*; do
-              relative_file="$name/${file##*/}"
+              for file in "$dir"/*; do
+                relative_file="$name/${file##*/}"
 
-              sha1=$(sha1sum "$file" | awk '{print $1}')
-              checksum="${checksums["$relative_file"]:-}"
-              if [ "$checksum" = "" ]; then
-                continue
-              elif [ "$checksum" = "$sha1" ]; then
-                echo "verified, skipping: $relative_file"
-                rm -f "$file"
-              else
-                echo "$relative_file is corrupt on remote, will reupload"
+                sha1=$(sha1sum "$file" | awk '{print $1}')
+                checksum="${checksums["$relative_file"]:-}"
+                if [ "$checksum" = "" ]; then
+                  continue
+                elif [ "$checksum" = "$sha1" ]; then
+                  echo "verified, skipping: $relative_file"
+                  rm -f "$file"
+                else
+                  echo "$relative_file is corrupt on remote, will reupload" >&2
+                fi
+              done
+
+              ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --verify --no-derive && break
+
+              if [ "$attempt" -eq 5 ]; then
+                echo "failed uploading $name after 5 attempts" >&2
+                exit 1
               fi
-            done
 
-            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --verify --no-derive
+              sleep 30
+            done
 
             rm -rf "$dir"
           done
