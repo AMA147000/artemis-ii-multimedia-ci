@@ -34,7 +34,7 @@ jobs:
 
             ./download-media.sh "$dir"
 
-            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --no-derive
+            ./ia upload artemis-ii-multimedia "$dir/" --remote-name="${name}/" --checksum --verify --no-derive
 
             rm -rf "$dir"
           done
